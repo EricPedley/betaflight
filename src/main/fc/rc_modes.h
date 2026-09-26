@@ -82,6 +82,7 @@ typedef enum {
     BOXBEEPERMUTE,
     BOXREADY,
     BOXLAPTIMERRESET,
+    BOXMPC,
     CHECKBOX_ITEM_COUNT
 } boxId_e;
 

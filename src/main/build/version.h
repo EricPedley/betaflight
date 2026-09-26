@@ -32,7 +32,7 @@
 // The month the release is made
 #define FC_VERSION_MONTH            12
 // Increment when a bug-fix release is made (0 for initial YYYY.MM.X release)
-#define FC_VERSION_PATCH_LEVEL      0
+#define FC_VERSION_PATCH_LEVEL      2
 // Optional suffix for pre-releases (alpha, beta, rc1, etc). Empty string for final releases.
 #define FC_VERSION_SUFFIX           "beta"
 
