@@ -159,8 +159,13 @@ STATIC_UNIT_TESTED void imuComputeRotationMatrix(void)
     rMat.m[2][2] = 1.0f - 2.0f * qP.xx - 2.0f * qP.yy;
 
 #if defined(SIMULATOR_BUILD) && !defined(USE_IMU_CALC) && !defined(SET_IMU_FROM_EULER)
-    rMat.m[1][0] = -2.0f * (qP.xy - -qP.wz);
-    rMat.m[2][0] = -2.0f * (qP.xz + -qP.wy);
+    // Frame fix for the multirotor simulator's attitude feed.  It makes rMat
+    // improper, so it must not apply to a simulator that feeds a proper
+    // body->earth quaternion (the SimITL tailsitter, a fixed-wing mixer).
+    if (!isFixedWing()) {
+        rMat.m[1][0] = -2.0f * (qP.xy - -qP.wz);
+        rMat.m[2][0] = -2.0f * (qP.xz + -qP.wy);
+    }
 #endif
 }
 
