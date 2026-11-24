@@ -241,6 +241,7 @@ static bool accNeedsCalibration(void)
 
         // Check for any configured modes that use the ACC
         if (isModeActivationConditionPresent(BOXANGLE) ||
+            isModeActivationConditionPresent(BOXTAILSITTERANGLE) ||
             isModeActivationConditionPresent(BOXHORIZON) ||
             isModeActivationConditionPresent(BOXALTHOLD) ||
             isModeActivationConditionPresent(BOXPOSHOLD) ||
@@ -1000,7 +1001,12 @@ void processRxModes(timeUs_t currentTimeUs)
     }
 
     bool canUseHorizonMode = true;
-    if ((IS_RC_MODE_ACTIVE(BOXANGLE)
+#ifdef USE_WING
+    const bool tailsitterAngle = IS_RC_MODE_ACTIVE(BOXTAILSITTERANGLE) && sensors(SENSOR_ACC);
+#else
+    const bool tailsitterAngle = false;
+#endif
+    if ((IS_RC_MODE_ACTIVE(BOXANGLE) || tailsitterAngle
         || failsafeIsActive()
 #ifdef USE_ALTITUDE_HOLD
         || FLIGHT_MODE(ALT_HOLD_MODE)
@@ -1017,6 +1023,13 @@ void processRxModes(timeUs_t currentTimeUs)
         }
     } else {
         DISABLE_FLIGHT_MODE(ANGLE_MODE); // failsafe support
+    }
+    // TAILSITTER ANGLE is ANGLE (everything keyed on ANGLE_MODE) levelling the
+    // hover frame; failsafe alone levels in the plain ANGLE frame
+    if (tailsitterAngle) {
+        ENABLE_FLIGHT_MODE(TAILSITTER_ANGLE_MODE);
+    } else {
+        DISABLE_FLIGHT_MODE(TAILSITTER_ANGLE_MODE);
     }
 
 #ifdef USE_ALTITUDE_HOLD

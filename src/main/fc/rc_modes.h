@@ -82,6 +82,7 @@ typedef enum {
     BOXBEEPERMUTE,
     BOXREADY,
     BOXLAPTIMERRESET,
+    BOXTAILSITTERANGLE,     // appended, so saved aux ranges of the other modes keep their boxId
     CHECKBOX_ITEM_COUNT
 } boxId_e;
 

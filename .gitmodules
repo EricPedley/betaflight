@@ -1,7 +1,7 @@
 [submodule "config"]
 	path = src/config
 	url = https://github.com/EricPedley/betaflight_config.git
-	branch = matrix-wing
+	branch = matrix-wing-2025.12
 	ignore = dirty
 [submodule "lib/main/pico-sdk"]
 	path = lib/main/pico-sdk

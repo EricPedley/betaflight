@@ -101,7 +101,9 @@ static const box_t boxes[CHECKBOX_ITEM_COUNT] = {
     { .boxId = BOXBEEPERMUTE, .boxName = "BEEPER MUTE", .permanentId = 52},
     { .boxId = BOXREADY, .boxName = "READY", .permanentId = 53},
     { .boxId = BOXLAPTIMERRESET, .boxName = "LAP TIMER RESET", .permanentId = 54},
-    { .boxId = BOXCHIRP, .boxName = "CHIRP", .permanentId = 55}
+    { .boxId = BOXCHIRP, .boxName = "CHIRP", .permanentId = 55},
+    // permanentId well clear of upstream's, which are allocated in sequence
+    { .boxId = BOXTAILSITTERANGLE, .boxName = "TAILSITTER ANGLE", .permanentId = 100}
 };
 
 // mask of enabled IDs, calculated on startup based on enabled features. boxId_e is used as bit index
@@ -237,6 +239,9 @@ void initActiveBoxIds(void)
 #if defined(USE_ACRO_TRAINER) && defined(USE_ACC)
         BME(BOXACROTRAINER);
 #endif // USE_ACRO_TRAINER
+#ifdef USE_WING
+        BME(BOXTAILSITTERANGLE);
+#endif
     }
 
 #ifdef USE_MAG

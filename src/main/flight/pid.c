@@ -124,7 +124,7 @@ PG_RESET_TEMPLATE(pidConfig_t, pidConfig,
 #define IS_AXIS_IN_ANGLE_MODE(i) false
 #endif // USE_ACC
 
-PG_REGISTER_ARRAY_WITH_RESET_FN(pidProfile_t, PID_PROFILE_COUNT, pidProfiles, PG_PID_PROFILE, 11);
+PG_REGISTER_ARRAY_WITH_RESET_FN(pidProfile_t, PID_PROFILE_COUNT, pidProfiles, PG_PID_PROFILE, 12);
 
 void resetPidProfile(pidProfile_t *pidProfile)
 {
@@ -259,7 +259,6 @@ void resetPidProfile(pidProfile_t *pidProfile)
         .tpa_speed_pitch_offset = 0,
         .yaw_type = YAW_TYPE_RUDDER,
         .angle_pitch_offset = 0,
-        .angle_tailsitter = 0,
         .chirp_lag_freq_hz = 3,
         .chirp_lead_freq_hz = 30,
         .chirp_amplitude_roll = 230,
@@ -550,7 +549,7 @@ STATIC_UNIT_TESTED FAST_CODE_NOINLINE float calcHorizonLevelStrength(void)
 // The impact is possibly slightly slower performance on F7/H7 but they have more than enough
 // processing power that it should be a non-issue.
 #ifdef USE_WING
-// Tailsitter hover (angle_tailsitter = ON, active in ANGLE mode).
+// Tailsitter hover (TAILSITTER ANGLE mode: ANGLE mode in the hover frame).
 //
 // Angle mode levels a "hover frame": the body pitched 90 deg nose-up, so the
 // nose-up hover reads as level.  With body axes x = nose, y = left, z = top:
@@ -569,9 +568,9 @@ STATIC_UNIT_TESTED FAST_CODE_NOINLINE float calcHorizonLevelStrength(void)
 //                  points (differential thrust)
 //   roll stick  -> body roll rate, i.e. spin about the vertical (elevons
 //                  opposed), not levelled
-static bool tailsitterHoverActive(const pidProfile_t *pidProfile)
+static bool tailsitterHoverActive(void)
 {
-    return pidProfile->angle_tailsitter && FLIGHT_MODE(ANGLE_MODE);
+    return FLIGHT_MODE(TAILSITTER_ANGLE_MODE);
 }
 
 // Attitude in the hover frame, decidegrees, same conventions as attitude.raw
@@ -635,7 +634,7 @@ STATIC_UNIT_TESTED FAST_CODE_NOINLINE float pidLevel(int axis, const pidProfile_
 
     int16_t rawAngle = attitude.raw[axis];
 #ifdef USE_WING
-    if (tailsitterHoverActive(pidProfile)) {
+    if (tailsitterHoverActive()) {
         rawAngle = tailsitterHoverAttitude(axis);
     }
 #endif
@@ -1290,7 +1289,7 @@ void FAST_CODE pidController(const pidProfile_t *pidProfile, timeUs_t currentTim
 #if defined(USE_WING) && defined(USE_ACC)
     // tailsitter hover: level in the hover frame, then map to body axes
     float tailsitterSetpoint[XYZ_AXIS_COUNT] = { 0.0f, 0.0f, 0.0f };
-    const bool tailsitterHover = levelMode == LEVEL_MODE_RP && tailsitterHoverActive(pidProfile);
+    const bool tailsitterHover = levelMode == LEVEL_MODE_RP && tailsitterHoverActive();
     if (tailsitterHover) {
         pidRuntime.angleYawSetpoint = 0.0f;   // no earth-ref yaw coupling
         // yaw stick as a hover-roll command: hover roll rate = -body yaw rate,
