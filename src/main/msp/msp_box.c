@@ -103,7 +103,8 @@ static const box_t boxes[CHECKBOX_ITEM_COUNT] = {
     { .boxId = BOXLAPTIMERRESET, .boxName = "LAP TIMER RESET", .permanentId = 54},
     { .boxId = BOXCHIRP, .boxName = "CHIRP", .permanentId = 55},
     // permanentId well clear of upstream's, which are allocated in sequence
-    { .boxId = BOXTAILSITTERANGLE, .boxName = "TAILSITTER ANGLE", .permanentId = 100}
+    { .boxId = BOXTAILSITTERANGLE, .boxName = "TAILSITTER ANGLE", .permanentId = 100},
+    { .boxId = BOXINDI, .boxName = "INDI", .permanentId = 101}
 };
 
 // mask of enabled IDs, calculated on startup based on enabled features. boxId_e is used as bit index
@@ -243,6 +244,10 @@ void initActiveBoxIds(void)
         BME(BOXTAILSITTERANGLE);
 #endif
     }
+
+#ifdef USE_WING
+    BME(BOXINDI);
+#endif
 
 #ifdef USE_MAG
     if (sensors(SENSOR_MAG)) {

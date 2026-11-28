@@ -83,6 +83,7 @@ typedef enum {
     BOXREADY,
     BOXLAPTIMERRESET,
     BOXTAILSITTERANGLE,     // appended, so saved aux ranges of the other modes keep their boxId
+    BOXINDI,                // INDI rate control on roll/pitch (flight/indi.c); appended likewise
     CHECKBOX_ITEM_COUNT
 } boxId_e;
 

@@ -18,6 +18,10 @@
 #include "common/filter.h"
 #include "common/maths.h"
 
+#include "build/debug.h"
+
+#include "fc/runtime_config.h"
+
 #include "flight/indi.h"
 #include "flight/pid.h"
 
@@ -52,9 +56,33 @@ typedef struct indiAxisState_s {
     float gDen;
 
     bool primed;
+    bool active;                  // ran this/last loop (for the hand-back)
+    float satFrac;                // leaky fraction of time at the limit
 } indiAxisState_t;
 
 static indiAxisState_t indiState[XYZ_AXIS_COUNT];
+static bool indiFault;
+
+bool indiFaulted(void)
+{
+    return indiFault;
+}
+
+bool indiHandBack(int axis)
+{
+    if (axis < 0 || axis >= XYZ_AXIS_COUNT || !indiState[axis].active) {
+        return false;
+    }
+    indiState[axis].active = false;
+    return true;
+}
+
+float indiLastOutput(int axis)
+{
+    // the actuator estimate: INDI's command through H, the delay and the servo
+    // lag -- the trim it was holding, without its high-frequency content
+    return (axis >= 0 && axis < XYZ_AXIS_COUNT) ? indiState[axis].actX : 0.0f;
+}
 
 bool indiAxisEnabled(int axis, const pidProfile_t *pidProfile)
 {
@@ -66,13 +94,22 @@ bool indiAxisEnabled(int axis, const pidProfile_t *pidProfile)
     if (axis > FD_PITCH) {
         return false;
     }
+    if (!FLIGHT_MODE(INDI_MODE) || !ARMING_FLAG(ARMED)) {
+        indiFault = false;   // cycling the switch (or disarming) re-arms the watchdog
+        return false;
+    }
+    if (indiFault) {
+        return false;
+    }
     return (pidProfile->indi_enabled & (1 << axis)) != 0;
 }
 
 static void indiInitAxis(int axis, const pidProfile_t *pidProfile, float u0)
 {
     indiAxisState_t *st = &indiState[axis];
+    const bool wasActive = st->active;
     memset(st, 0, sizeof(*st));
+    st->active = wasActive;
 
     const float fAlpha = constrainf((float)pidProfile->indi_f_alpha * 0.1f, 1.0f, 200.0f);
     const uint32_t looptimeUs = (uint32_t)(1000000.0f / MAX(pidRuntime.pidFrequency, 1.0f));
@@ -202,5 +239,28 @@ float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
     st->actX += st->actA * (uDelayed - st->actX);
 
     st->uLast = u;
+    st->active = true;
+
+    // watchdog: a diverging loop shows up as a pinned output or a tumble
+    const float atLimit = (fabsf(u) >= 0.95f * pidsumLimit) ? 1.0f : 0.0f;
+    st->satFrac += (atLimit - st->satFrac) * MIN(pidRuntime.dT / INDI_WD_SAT_TAU, 1.0f);
+    if (st->satFrac > INDI_WD_SAT_FRAC || fabsf(gyroRate) > INDI_WD_GYRO_DPS) {
+        indiFault = true;
+    }
+
+    // DEBUG_INDI: [0] roll G x100, [1] roll u, [2] pitch G x100, [3] pitch u,
+    // [4] pitch alpha_hat /10, [5] pitch actuator estimate, [6] pitch nu_r /10,
+    // [7] watchdog (1 = tripped)
+    if (axis == FD_ROLL) {
+        DEBUG_SET(DEBUG_INDI, 0, lrintf(gEst * 100.0f));
+        DEBUG_SET(DEBUG_INDI, 1, lrintf(u));
+    } else if (axis == FD_PITCH) {
+        DEBUG_SET(DEBUG_INDI, 2, lrintf(gEst * 100.0f));
+        DEBUG_SET(DEBUG_INDI, 3, lrintf(u));
+        DEBUG_SET(DEBUG_INDI, 4, lrintf(constrainf(st->alpha * 0.1f, -32000.0f, 32000.0f)));
+        DEBUG_SET(DEBUG_INDI, 5, lrintf(st->actX));
+        DEBUG_SET(DEBUG_INDI, 6, lrintf(constrainf(nuR * 0.1f, -32000.0f, 32000.0f)));
+    }
+    DEBUG_SET(DEBUG_INDI, 7, indiFault ? 1 : 0);
     return u;
 }

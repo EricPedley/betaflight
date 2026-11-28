@@ -1607,10 +1607,28 @@ void FAST_CODE pidController(const pidProfile_t *pidProfile, timeUs_t currentTim
         // INDI rate control (experimental): when enabled for this axis the
         // PID sum is replaced by the incremental dynamic-inversion command.
         // The I-term is zeroed so it cannot wind up while INDI owns the axis.
+        static float preIndiIterm[XYZ_AXIS_COUNT];
+        static bool indiOwned[XYZ_AXIS_COUNT];
         if (indiAxisEnabled(axis, pidProfile)) {
+            if (!indiOwned[axis]) {
+                preIndiIterm[axis] = pidData[axis].I;   // the PID's trim, for a watchdog hand-back
+                indiOwned[axis] = true;
+            }
             pidData[axis].Sum = indiRateUpdate(pidProfile, axis, gyroRate, currentPidSetpoint, pidSum);
             pidData[axis].I = 0.0f;
         } else {
+            indiOwned[axis] = false;
+            if (indiHandBack(axis)) {
+                // INDI -> PID.  Switched off: INDI held the trim in its actuator
+                // estimate and the I-term was zeroed, so hand that to the I-term
+                // (bumpless).  Watchdog trip: INDI's state is not trustworthy, so
+                // restore the I-term the PID had when INDI took over.
+                const float iTerm = indiFaulted() ? preIndiIterm[axis]
+                                  : indiLastOutput(axis) - (pidSum - pidData[axis].I);
+                pidData[axis].I = constrainf(iTerm, -pidRuntime.itermLimit, pidRuntime.itermLimit);
+                pidData[axis].Sum = pidData[axis].P + pidData[axis].I + pidData[axis].D
+                                  + pidData[axis].F + pidData[axis].S;
+            }
             // drop stale estimator state so re-engaging INDI re-primes
             // from the current PID output instead of kicking the servos
             indiReset(axis);

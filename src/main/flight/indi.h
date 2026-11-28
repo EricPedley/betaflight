@@ -60,7 +60,21 @@ enum {
 // delay line depth: 100 ms at up to ~10 kHz PID rate
 #define INDI_DELAY_MAX 1024
 
+// Engaged only while the INDI mode (BOXINDI -> INDI_MODE) is on, armed, the
+// profile's indi_enabled has the axis, and the watchdog has not tripped.
 bool indiAxisEnabled(int axis, const pidProfile_t *pidProfile);
+// true once, on the first loop after INDI let go of the axis: the PID takes
+// over with indiLastOutput() in its I-term (bumpless)
+bool indiHandBack(int axis);
+float indiLastOutput(int axis);
+// watchdog: INDI output at the pidsum limit for more than INDI_WD_SAT_FRAC of
+// a leaky INDI_WD_SAT_TAU window (pinned, or chattering rail to rail), or a
+// gyro rate above INDI_WD_GYRO_DPS, hands every axis back to the PID until
+// the INDI switch is cycled (or the craft disarms)
+#define INDI_WD_SAT_TAU   0.2f
+#define INDI_WD_SAT_FRAC  0.5f
+#define INDI_WD_GYRO_DPS  1200.0f
+bool indiFaulted(void);
 float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
                      float gyroRate, float setpoint, float pidFallback);
 void indiReset(int axis);
