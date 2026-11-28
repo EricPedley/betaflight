@@ -48,6 +48,7 @@
 #include "flight/autopilot.h"
 #include "flight/gps_rescue.h"
 #include "flight/imu.h"
+#include "flight/indi.h"
 #include "flight/mixer.h"
 #include "flight/rpm_filter.h"
 
@@ -267,6 +268,15 @@ void resetPidProfile(pidProfile_t *pidProfile)
         .chirp_frequency_start_deci_hz = 2,
         .chirp_frequency_end_deci_hz = 6000,
         .chirp_time_seconds = 20,
+        .indi_enabled = 0,
+        .indi_g_mode = 0,
+        .indi_k = 300,          // 30 1/s
+        .indi_f_alpha = 250,    // 25 Hz
+        // pod_abs wing_tune.json fits, (deg/s^2)/pidsum x100, hover->fast
+        .indi_g_hover = { 713, 1375, 0 },   // roll, pitch, yaw(unused)
+        .indi_g_fast =  { 2196, 3100, 0 },
+        .indi_tau_ms = 20,
+        .indi_delay_ms = 0,
     );
 }
 
@@ -1592,6 +1602,20 @@ void FAST_CODE pidController(const pidProfile_t *pidProfile, timeUs_t currentTim
         {
             pidData[axis].Sum = pidSum;
         }
+
+#ifdef USE_WING
+        // INDI rate control (experimental): when enabled for this axis the
+        // PID sum is replaced by the incremental dynamic-inversion command.
+        // The I-term is zeroed so it cannot wind up while INDI owns the axis.
+        if (indiAxisEnabled(axis, pidProfile)) {
+            pidData[axis].Sum = indiRateUpdate(pidProfile, axis, gyroRate, currentPidSetpoint, pidSum);
+            pidData[axis].I = 0.0f;
+        } else {
+            // drop stale estimator state so re-engaging INDI re-primes
+            // from the current PID output instead of kicking the servos
+            indiReset(axis);
+        }
+#endif // USE_WING
     }
 
 #ifdef USE_WING

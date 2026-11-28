@@ -332,6 +332,19 @@ typedef struct pidProfile_s {
     uint16_t chirp_frequency_start_deci_hz; // start frequency in units of 0.1 hz
     uint16_t chirp_frequency_end_deci_hz;   // end frequency in units of 0.1 hz
     uint8_t chirp_time_seconds;             // excitation time
+
+    // INDI rate control (experimental; see flight/indi.c).  indi_enabled is
+    // a bitmask of INDI_AXIS_*; 0 (default) leaves the stock PID path alone.
+    // G is per axis: pod_abs fits give pitch ~14->31 and roll ~7->22
+    // (deg/s^2)/pidsum between hover and fast flight.
+    uint8_t indi_enabled;
+    uint8_t indi_g_mode;                    // INDI_G_FIXED/SCHEDULED/ONLINE
+    uint16_t indi_k;                        // rate->accel gain, 0.1 1/s
+    uint16_t indi_f_alpha;                  // accel filter cutoff, 0.1 Hz
+    uint16_t indi_g_hover[XYZ_AXIS_COUNT];  // effectiveness at hover, 0.01 (deg/s^2)/pidsum
+    uint16_t indi_g_fast[XYZ_AXIS_COUNT];   // effectiveness at fast, same units
+    uint8_t indi_tau_ms;                    // servo lag estimate, ms
+    uint8_t indi_delay_ms;                  // transport delay estimate, ms
 } pidProfile_t;
 
 PG_DECLARE_ARRAY(pidProfile_t, PID_PROFILE_COUNT, pidProfiles);

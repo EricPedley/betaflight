@@ -1,0 +1,69 @@
+/*
+ * INDI (incremental nonlinear dynamic inversion) rate control, experimental.
+ *
+ * Prototype for the pod_abs tailsitter.  See sim/indi/ in the flap_simulation
+ * repo for the Python study this is based on.
+ *
+ * Per rate axis the controller replaces the PID sum with
+ *
+ *     u = act_est + (nu_r - alpha_hat) / G_est
+ *
+ * where alpha_hat is the synchronously-filtered angular acceleration
+ * (biquad LPF on the gyro derivative), act_est is the controller's own
+ * estimate of the actuator state (the same filter applied to the command,
+ * then the configured transport delay and servo lag), nu_r = K*(q_sp - q)
+ * is the desired angular acceleration and G_est the control effectiveness
+ * (deg/s^2 per PID-sum unit).
+ *
+ * Because the SAME filter H acts on both the gyro derivative and the
+ * command, and H commutes with the LTI servo chain, the law collapses to
+ * u = (nu_r - H.f)/G_est: constant disturbances (trim, attitude stiffness)
+ * are rejected with zero steady-state error and no integral term, and a
+ * constant G_est error only changes the transient margin, not the
+ * equilibrium.  The actuator/delay model must be reasonably accurate --
+ * an unmatched delay reintroduces a recursion that oscillates.
+ *
+ * Everything is off by default (pidProfile->indi_enabled == 0) and the
+ * stock PID path is untouched when disabled.
+ */
+
+#ifndef INDI_H
+#define INDI_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+struct pidProfile_s;
+typedef struct pidProfile_s pidProfile_t;
+
+// bit per axis in pidProfile->indi_enabled
+#define INDI_AXIS_ROLL   0x01
+#define INDI_AXIS_PITCH  0x02
+#define INDI_AXIS_YAW    0x04
+#define INDI_AXIS_ALL    0x07
+
+// pidProfile->indi_g_mode
+enum {
+    INDI_G_FIXED = 0,       // G_est = indi_g_hover
+    INDI_G_SCHEDULED = 1,   // lerp(hover, fast) on the TPA airspeed estimate
+    INDI_G_ONLINE = 2,      // leaky correlation estimate seeded at hover G
+};
+
+// setting units (stored x10 / x100 so uint16 keeps precision)
+//   indi_k        : rate->accel gain, 0.1 1/s        (K=30 -> 300)
+//   indi_f_alpha  : accel filter cutoff, 0.1 Hz       (25 Hz -> 250)
+//   indi_g_hover  : effectiveness at hover, 0.01 (deg/s^2)/pidsum
+//   indi_g_fast   : effectiveness at fast flight, same units
+//   indi_tau_ms   : servo lag estimate, ms            (20)
+//   indi_delay_ms : transport delay estimate, ms     (0)
+
+// delay line depth: 100 ms at up to ~10 kHz PID rate
+#define INDI_DELAY_MAX 1024
+
+bool indiAxisEnabled(int axis, const pidProfile_t *pidProfile);
+float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
+                     float gyroRate, float setpoint, float pidFallback);
+void indiReset(int axis);
+void indiResetAll(void);
+
+#endif
