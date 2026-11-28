@@ -59,11 +59,25 @@ enum {
 //   indi_tau_yaw_ms: yaw actuator lag (motor spool), ms (50); yaw acts through
 //                  the motor differential, roll/pitch through the elevon servos
 
+#include "pg/pg.h"
+
+// global (not per PID profile) INDI behaviour, its own PG so adding it does not
+// disturb the stored PID profiles
+typedef struct indiConfig_s {
+    uint8_t watchdog;            // OFF: never hand back to PID automatically
+    uint8_t takeoff_throttle;    // %; INDI waits after arming until throttle has
+                                 // been >= this for takeoff_delay_ms (0 = no wait)
+    uint16_t takeoff_delay_ms;
+} indiConfig_t;
+
+PG_DECLARE(indiConfig_t, indiConfig);
+
 // delay line depth: 100 ms at up to ~10 kHz PID rate
 #define INDI_DELAY_MAX 1024
 
 // Engaged only while the INDI mode (BOXINDI -> INDI_MODE) is on, armed, the
-// profile's indi_enabled has the axis, and the watchdog has not tripped.
+// profile's indi_enabled has the axis, the watchdog (indi_watchdog) has not
+// tripped, and the takeoff latch (indi_takeoff_throttle/_delay_ms) has fired.
 bool indiAxisEnabled(int axis, const pidProfile_t *pidProfile);
 // true once, on the first loop after INDI let go of the axis: the PID takes
 // over with indiLastOutput() in its I-term (bumpless)
@@ -77,7 +91,10 @@ float indiLastOutput(int axis);
 #define INDI_WD_SAT_FRAC  0.5f
 #define INDI_WD_GYRO_DPS  1200.0f
 bool indiFaulted(void);
-// for the blackbox slow frame: 0 = off, 1 = INDI flying, 2 = switched on but tripped
+// armed and the takeoff latch has not fired yet (INDI switched on but PID flying)
+bool indiWaitingForTakeoff(void);
+// for the blackbox slow frame: 0 = off, 1 = INDI flying, 2 = switched on but tripped,
+// 3 = switched on, waiting for takeoff (PID flying)
 uint8_t indiBlackboxState(void);
 float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
                      float gyroRate, float setpoint, float pidFallback);

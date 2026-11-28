@@ -59,6 +59,7 @@
 #include "flight/failsafe.h"
 #include "flight/gps_rescue.h"
 #include "flight/imu.h"
+#include "flight/indi.h"
 #include "flight/mixer.h"
 #include "flight/pid.h"
 #include "flight/position.h"
@@ -1452,6 +1453,9 @@ const clivalue_t valueTable[] = {
     { PARAM_NAME_INDI_DELAY_MS,     VAR_UINT8  | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_delay_ms) },
     { PARAM_NAME_INDI_TAU_YAW_MS,   VAR_UINT8  | PROFILE_VALUE, .config.minmaxUnsigned = { 1, 250 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_tau_yaw_ms) },
     { PARAM_NAME_INDI_K_YAW,        VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 6553 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_k_yaw) },
+    { "indi_watchdog",              VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_INDI_CONFIG, offsetof(indiConfig_t, watchdog) },
+    { "indi_takeoff_throttle",      VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_INDI_CONFIG, offsetof(indiConfig_t, takeoff_throttle) },
+    { "indi_takeoff_delay_ms",      VAR_UINT16 | MASTER_VALUE, .config.minmaxUnsigned = { 0, 10000 }, PG_INDI_CONFIG, offsetof(indiConfig_t, takeoff_delay_ms) },
 #endif
 
 // PG_TELEMETRY_CONFIG

@@ -20,10 +20,21 @@
 
 #include "build/debug.h"
 
+#include "fc/core.h"
 #include "fc/runtime_config.h"
 
 #include "flight/indi.h"
 #include "flight/pid.h"
+
+#include "pg/pg_ids.h"
+
+PG_REGISTER_WITH_RESET_TEMPLATE(indiConfig_t, indiConfig, PG_INDI_CONFIG, 0);
+
+PG_RESET_TEMPLATE(indiConfig_t, indiConfig,
+    .watchdog = 1,
+    .takeoff_throttle = 55,
+    .takeoff_delay_ms = 1000,
+);
 
 // fallback bound only; the real limit is pidProfile->pidSumLimit (the same
 // bound the mixer applies to pidData[axis].Sum)
@@ -68,12 +79,52 @@ bool indiFaulted(void)
     return indiFault;
 }
 
+// Takeoff latch.  On the ground the surfaces have no airflow, so the
+// incremental law keeps adding command and pins the servos at full throw
+// before the wing ever flies.  After arming the PID flies until throttle has
+// stayed >= indi_takeoff_throttle for indi_takeoff_delay_ms; INDI then takes
+// over (same bumpless path as flipping the switch) until disarm.
+static bool indiTakeoffDone;
+static float indiTakeoffTimerS;
+
+static void indiUpdateTakeoff(void)
+{
+    if (!ARMING_FLAG(ARMED)) {
+        indiTakeoffDone = false;
+        indiTakeoffTimerS = 0.0f;
+        return;
+    }
+    if (indiTakeoffDone) {
+        return;
+    }
+    if (indiConfig()->takeoff_throttle == 0) {
+        indiTakeoffDone = true;
+        return;
+    }
+    if (calculateThrottlePercentAbs() >= indiConfig()->takeoff_throttle) {
+        indiTakeoffTimerS += pidRuntime.dT;
+    } else {
+        indiTakeoffTimerS = 0.0f;
+    }
+    if (indiTakeoffTimerS * 1000.0f >= (float)indiConfig()->takeoff_delay_ms) {
+        indiTakeoffDone = true;
+    }
+}
+
+bool indiWaitingForTakeoff(void)
+{
+    return ARMING_FLAG(ARMED) && !indiTakeoffDone;
+}
+
 uint8_t indiBlackboxState(void)
 {
     if (!FLIGHT_MODE(INDI_MODE) || !ARMING_FLAG(ARMED)) {
         return 0;
     }
-    return indiFault ? 2 : 1;
+    if (indiFault) {
+        return 2;
+    }
+    return indiTakeoffDone ? 1 : 3;
 }
 
 bool indiHandBack(int axis)
@@ -97,11 +148,14 @@ bool indiAxisEnabled(int axis, const pidProfile_t *pidProfile)
     if (pidProfile == NULL || axis < 0 || axis >= XYZ_AXIS_COUNT) {
         return false;
     }
+    if (axis == FD_ROLL) {
+        indiUpdateTakeoff();   // once per PID loop; runs with the switch off too
+    }
     if (!FLIGHT_MODE(INDI_MODE) || !ARMING_FLAG(ARMED)) {
         indiFault = false;   // cycling the switch (or disarming) re-arms the watchdog
         return false;
     }
-    if (indiFault) {
+    if (indiFault || !indiTakeoffDone) {
         return false;
     }
     return (pidProfile->indi_enabled & (1 << axis)) != 0;
@@ -251,7 +305,8 @@ float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
     // watchdog: a diverging loop shows up as a pinned output or a tumble
     const float atLimit = (fabsf(u) >= 0.95f * pidsumLimit) ? 1.0f : 0.0f;
     st->satFrac += (atLimit - st->satFrac) * MIN(pidRuntime.dT / INDI_WD_SAT_TAU, 1.0f);
-    if (st->satFrac > INDI_WD_SAT_FRAC || fabsf(gyroRate) > INDI_WD_GYRO_DPS) {
+    if (indiConfig()->watchdog
+        && (st->satFrac > INDI_WD_SAT_FRAC || fabsf(gyroRate) > INDI_WD_GYRO_DPS)) {
         indiFault = true;
     }
 

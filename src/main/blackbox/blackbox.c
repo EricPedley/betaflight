@@ -333,7 +333,8 @@ static const blackboxSimpleFieldDefinition_t blackboxSlowFields[] = {
     // boxIds 32..63 of rcModeActivationMask (flightModeFlags holds only 0..31),
     // which is where the appended TAILSITTER ANGLE and INDI boxes live
     {"flightModeFlags2",      -1, UNSIGNED, PREDICT(0),      ENCODING(UNSIGNED_VB)},
-    // 0 = INDI off, 1 = INDI flying, 2 = INDI switched on but the watchdog tripped (PID flying)
+    // 0 = INDI off, 1 = INDI flying, 2 = INDI switched on but the watchdog tripped (PID flying),
+    // 3 = INDI switched on, waiting for the takeoff latch (PID flying)
     {"indiState",             -1, UNSIGNED, PREDICT(0),      ENCODING(UNSIGNED_VB)}
 };
 
