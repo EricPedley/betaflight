@@ -20,7 +20,7 @@
 
 #include "build/debug.h"
 
-#include "fc/core.h"
+#include "fc/rc.h"
 #include "fc/runtime_config.h"
 
 #include "flight/indi.h"
@@ -32,8 +32,7 @@ PG_REGISTER_WITH_RESET_TEMPLATE(indiConfig_t, indiConfig, PG_INDI_CONFIG, 0);
 
 PG_RESET_TEMPLATE(indiConfig_t, indiConfig,
     .watchdog = 1,
-    .takeoff_throttle = 55,
-    .takeoff_delay_ms = 1000,
+    .engage_stick = 30,
 );
 
 // fallback bound only; the real limit is pidProfile->pidSumLimit (the same
@@ -79,34 +78,27 @@ bool indiFaulted(void)
     return indiFault;
 }
 
-// Takeoff latch.  On the ground the surfaces have no airflow, so the
-// incremental law keeps adding command and pins the servos at full throw
-// before the wing ever flies.  After arming the PID flies until throttle has
-// stayed >= indi_takeoff_throttle for indi_takeoff_delay_ms; INDI then takes
-// over (same bumpless path as flipping the switch) until disarm.
+// Takeoff latch.  While the wing is held (or on the ground) the surfaces do
+// not move it, so the incremental law keeps adding command and pins the servos
+// at full throw before the wing ever flies.  Neither throttle nor the IMU tells
+// "held" from "flying" (the pilot may hold it at hover throttle for a while),
+// so the pilot's first deliberate roll/pitch input after arming is the cue: the
+// PID flies until then, INDI takes over through the usual bumpless path and
+// keeps the axis until disarm.
 static bool indiTakeoffDone;
-static float indiTakeoffTimerS;
 
 static void indiUpdateTakeoff(void)
 {
     if (!ARMING_FLAG(ARMED)) {
         indiTakeoffDone = false;
-        indiTakeoffTimerS = 0.0f;
         return;
     }
     if (indiTakeoffDone) {
         return;
     }
-    if (indiConfig()->takeoff_throttle == 0) {
-        indiTakeoffDone = true;
-        return;
-    }
-    if (calculateThrottlePercentAbs() >= indiConfig()->takeoff_throttle) {
-        indiTakeoffTimerS += pidRuntime.dT;
-    } else {
-        indiTakeoffTimerS = 0.0f;
-    }
-    if (indiTakeoffTimerS * 1000.0f >= (float)indiConfig()->takeoff_delay_ms) {
+    const float threshold = indiConfig()->engage_stick * 0.01f;
+    if (threshold <= 0.0f
+        || getRcDeflectionAbs(FD_ROLL) >= threshold || getRcDeflectionAbs(FD_PITCH) >= threshold) {
         indiTakeoffDone = true;
     }
 }
