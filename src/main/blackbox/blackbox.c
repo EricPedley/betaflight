@@ -70,6 +70,7 @@
 #include "flight/rpm_filter.h"
 #include "flight/servos.h"
 #include "flight/imu.h"
+#include "flight/indi.h"
 
 #include "io/beeper.h"
 #include "io/gps.h"
@@ -328,7 +329,12 @@ static const blackboxSimpleFieldDefinition_t blackboxSlowFields[] = {
 
     {"failsafePhase",         -1, UNSIGNED, PREDICT(0),      ENCODING(TAG2_3S32)},
     {"rxSignalReceived",      -1, UNSIGNED, PREDICT(0),      ENCODING(TAG2_3S32)},
-    {"rxFlightChannelsValid", -1, UNSIGNED, PREDICT(0),      ENCODING(TAG2_3S32)}
+    {"rxFlightChannelsValid", -1, UNSIGNED, PREDICT(0),      ENCODING(TAG2_3S32)},
+    // boxIds 32..63 of rcModeActivationMask (flightModeFlags holds only 0..31),
+    // which is where the appended TAILSITTER ANGLE and INDI boxes live
+    {"flightModeFlags2",      -1, UNSIGNED, PREDICT(0),      ENCODING(UNSIGNED_VB)},
+    // 0 = INDI off, 1 = INDI flying, 2 = INDI switched on but the watchdog tripped (PID flying)
+    {"indiState",             -1, UNSIGNED, PREDICT(0),      ENCODING(UNSIGNED_VB)}
 };
 
 typedef enum {
@@ -402,6 +408,8 @@ typedef struct blackboxSlowState_s {
     uint8_t failsafePhase;
     bool rxSignalReceived;
     bool rxFlightChannelsValid;
+    uint32_t flightModeFlags2;
+    uint8_t indiState;
 } __attribute__((__packed__)) blackboxSlowState_t; // We pack this struct so that padding doesn't interfere with memcmp()
 
 //From rc_controls.c
@@ -994,6 +1002,9 @@ static void writeSlowFrame(void)
     values[2] = slowHistory.rxFlightChannelsValid ? 1 : 0;
     blackboxWriteTag2_3S32(values);
 
+    blackboxWriteUnsignedVB(slowHistory.flightModeFlags2);
+    blackboxWriteUnsignedVB(slowHistory.indiState);
+
     blackboxSlowFrameIterationTimer = 0;
 }
 
@@ -1007,6 +1018,11 @@ static void loadSlowState(blackboxSlowState_t *slow)
     slow->failsafePhase = failsafePhase();
     slow->rxSignalReceived = isRxReceivingSignal();
     slow->rxFlightChannelsValid = rxAreFlightChannelsValid();
+    slow->flightModeFlags2 = 0;
+    if (sizeof(rcModeActivationMask) > sizeof(uint32_t)) {
+        memcpy(&slow->flightModeFlags2, (const uint8_t *)&rcModeActivationMask + sizeof(uint32_t), sizeof(slow->flightModeFlags2));
+    }
+    slow->indiState = indiBlackboxState();
 }
 
 /**

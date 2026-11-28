@@ -68,6 +68,14 @@ bool indiFaulted(void)
     return indiFault;
 }
 
+uint8_t indiBlackboxState(void)
+{
+    if (!FLIGHT_MODE(INDI_MODE) || !ARMING_FLAG(ARMED)) {
+        return 0;
+    }
+    return indiFault ? 2 : 1;
+}
+
 bool indiHandBack(int axis)
 {
     if (axis < 0 || axis >= XYZ_AXIS_COUNT || !indiState[axis].active) {

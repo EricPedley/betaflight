@@ -77,6 +77,8 @@ float indiLastOutput(int axis);
 #define INDI_WD_SAT_FRAC  0.5f
 #define INDI_WD_GYRO_DPS  1200.0f
 bool indiFaulted(void);
+// for the blackbox slow frame: 0 = off, 1 = INDI flying, 2 = switched on but tripped
+uint8_t indiBlackboxState(void);
 float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
                      float gyroRate, float setpoint, float pidFallback);
 void indiReset(int axis);
