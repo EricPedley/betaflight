@@ -99,6 +99,8 @@
 #define PARAM_NAME_INDI_G_FAST_YAW "indi_g_fast_yaw"
 #define PARAM_NAME_INDI_TAU_MS "indi_tau_ms"
 #define PARAM_NAME_INDI_DELAY_MS "indi_delay_ms"
+#define PARAM_NAME_INDI_TAU_YAW_MS "indi_tau_yaw_ms"
+#define PARAM_NAME_INDI_K_YAW "indi_k_yaw"
 #define PARAM_NAME_THROTTLE_LIMIT_TYPE "throttle_limit_type"
 #define PARAM_NAME_THROTTLE_LIMIT_PERCENT "throttle_limit_percent"
 #define PARAM_NAME_GYRO_CAL_ON_FIRST_ARM "gyro_cal_on_first_arm"

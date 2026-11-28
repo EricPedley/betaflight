@@ -345,6 +345,9 @@ typedef struct pidProfile_s {
     uint16_t indi_g_fast[XYZ_AXIS_COUNT];   // effectiveness at fast, same units
     uint8_t indi_tau_ms;                    // servo lag estimate, ms
     uint8_t indi_delay_ms;                  // transport delay estimate, ms
+    uint8_t indi_tau_yaw_ms;                // yaw actuator (motor spool) lag estimate, ms
+    uint16_t indi_k_yaw;                    // yaw rate->accel gain, 0.1 1/s: the motor lag needs
+                                            // K ~ 1/(4 zeta^2 tau), far below the servo axes'
 } pidProfile_t;
 
 PG_DECLARE_ARRAY(pidProfile_t, PID_PROFILE_COUNT, pidProfiles);

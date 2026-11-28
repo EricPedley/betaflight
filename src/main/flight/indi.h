@@ -56,6 +56,8 @@ enum {
 //   indi_g_fast   : effectiveness at fast flight, same units
 //   indi_tau_ms   : servo lag estimate, ms            (20)
 //   indi_delay_ms : transport delay estimate, ms     (0)
+//   indi_tau_yaw_ms: yaw actuator lag (motor spool), ms (50); yaw acts through
+//                  the motor differential, roll/pitch through the elevon servos
 
 // delay line depth: 100 ms at up to ~10 kHz PID rate
 #define INDI_DELAY_MAX 1024

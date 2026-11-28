@@ -1450,6 +1450,8 @@ const clivalue_t valueTable[] = {
     { PARAM_NAME_INDI_G_FAST_YAW,   VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, UINT16_MAX }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_g_fast[FD_YAW]) },
     { PARAM_NAME_INDI_TAU_MS,       VAR_UINT8  | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_tau_ms) },
     { PARAM_NAME_INDI_DELAY_MS,     VAR_UINT8  | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_delay_ms) },
+    { PARAM_NAME_INDI_TAU_YAW_MS,   VAR_UINT8  | PROFILE_VALUE, .config.minmaxUnsigned = { 1, 250 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_tau_yaw_ms) },
+    { PARAM_NAME_INDI_K_YAW,        VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 6553 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_k_yaw) },
 #endif
 
 // PG_TELEMETRY_CONFIG

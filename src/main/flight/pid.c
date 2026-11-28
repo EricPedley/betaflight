@@ -277,6 +277,8 @@ void resetPidProfile(pidProfile_t *pidProfile)
         .indi_g_fast =  { 2196, 3100, 0 },
         .indi_tau_ms = 20,
         .indi_delay_ms = 0,
+        .indi_tau_yaw_ms = 50,  // pod_abs: eRPM vs motor command, 50-55 ms
+        .indi_k_yaw = 100,      // 10 1/s: zeta ~0.7 through a 50 ms motor lag
     );
 }
 

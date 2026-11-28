@@ -89,11 +89,6 @@ bool indiAxisEnabled(int axis, const pidProfile_t *pidProfile)
     if (pidProfile == NULL || axis < 0 || axis >= XYZ_AXIS_COUNT) {
         return false;
     }
-    // yaw is not supported: its actuator is the motor differential, not the
-    // elevon servos, and no effectiveness fit exists for it
-    if (axis > FD_PITCH) {
-        return false;
-    }
     if (!FLIGHT_MODE(INDI_MODE) || !ARMING_FLAG(ARMED)) {
         indiFault = false;   // cycling the switch (or disarming) re-arms the watchdog
         return false;
@@ -116,7 +111,9 @@ static void indiInitAxis(int axis, const pidProfile_t *pidProfile, float u0)
     biquadFilterInitLPF(&st->accelFilter, fAlpha, looptimeUs);
     biquadFilterInitLPF(&st->cmdFilter, fAlpha, looptimeUs);
 
-    const float tau = MAX((float)pidProfile->indi_tau_ms * 0.001f, 1e-4f);
+    // roll/pitch act through the elevon servos; yaw through the motor
+    // differential (DIFF_THRUST), whose spool lag is its own setting
+    const float tau = MAX((float)(axis == FD_YAW ? pidProfile->indi_tau_yaw_ms : pidProfile->indi_tau_ms) * 0.001f, 1e-4f);
     st->actA = 1.0f - expf(-pidRuntime.dT / tau);
 
     st->delayN = (uint16_t)constrainf(
@@ -207,6 +204,7 @@ float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
     const uint32_t configKey = ((uint32_t)pidProfile->indi_f_alpha << 24)
         | ((uint32_t)pidProfile->indi_tau_ms << 16)
         | ((uint32_t)pidProfile->indi_delay_ms << 8)
+        | ((uint32_t)pidProfile->indi_tau_yaw_ms << 4)
         | pidProfile->indi_g_mode;
     static uint32_t lastConfigKey[XYZ_AXIS_COUNT];
     if (!st->primed || lastConfigKey[axis] != configKey) {
@@ -221,11 +219,12 @@ float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
     st->alpha = biquadFilterApply(&st->accelFilter, alphaRaw);
 
     const float gEst = indiGEstimate(pidProfile, axis, st);
-    const float kRate = (float)pidProfile->indi_k * 0.1f;
+    const float kRate = (float)(axis == FD_YAW ? pidProfile->indi_k_yaw : pidProfile->indi_k) * 0.1f;
     const float nuR = kRate * (setpoint - gyroRate);
 
     float u = st->actX + (nuR - st->alpha) / MAX(gEst, 1e-3f);
-    const float pidsumLimit = MAX((float)pidProfile->pidSumLimit, INDI_PIDSUM_LIMIT_MIN);
+    const float pidsumLimit = MAX((float)(axis == FD_YAW ? pidProfile->pidSumLimitYaw : pidProfile->pidSumLimit),
+                                  INDI_PIDSUM_LIMIT_MIN);
     u = constrainf(u, -pidsumLimit, pidsumLimit);
 
     // the actuator estimate sees the SAME filter H applied to the command,
@@ -249,17 +248,17 @@ float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
     }
 
     // DEBUG_INDI: [0] roll G x100, [1] roll u, [2] pitch G x100, [3] pitch u,
-    // [4] pitch alpha_hat /10, [5] pitch actuator estimate, [6] pitch nu_r /10,
-    // [7] watchdog (1 = tripped)
+    // [4] yaw G x100, [5] yaw u, [6] pitch alpha_hat /10, [7] watchdog (1 = tripped)
     if (axis == FD_ROLL) {
         DEBUG_SET(DEBUG_INDI, 0, lrintf(gEst * 100.0f));
         DEBUG_SET(DEBUG_INDI, 1, lrintf(u));
     } else if (axis == FD_PITCH) {
         DEBUG_SET(DEBUG_INDI, 2, lrintf(gEst * 100.0f));
         DEBUG_SET(DEBUG_INDI, 3, lrintf(u));
-        DEBUG_SET(DEBUG_INDI, 4, lrintf(constrainf(st->alpha * 0.1f, -32000.0f, 32000.0f)));
-        DEBUG_SET(DEBUG_INDI, 5, lrintf(st->actX));
-        DEBUG_SET(DEBUG_INDI, 6, lrintf(constrainf(nuR * 0.1f, -32000.0f, 32000.0f)));
+        DEBUG_SET(DEBUG_INDI, 6, lrintf(constrainf(st->alpha * 0.1f, -32000.0f, 32000.0f)));
+    } else {
+        DEBUG_SET(DEBUG_INDI, 4, lrintf(gEst * 100.0f));
+        DEBUG_SET(DEBUG_INDI, 5, lrintf(u));
     }
     DEBUG_SET(DEBUG_INDI, 7, indiFault ? 1 : 0);
     return u;
