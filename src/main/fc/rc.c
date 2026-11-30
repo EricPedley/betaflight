@@ -123,6 +123,11 @@ float getSetpointRate(int axis)
 #endif
 }
 
+float getRawSetpointRate(int axis)
+{
+    return rawSetpoint[axis];
+}
+
 static float maxRcRate[3];
 float getMaxRcRate(int axis)
 {
