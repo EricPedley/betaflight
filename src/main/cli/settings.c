@@ -608,7 +608,7 @@ const char* const lookupTableYawType[] = {
 };
 
 const char* const lookupTableIndiGMode[] = {
-    "FIXED", "SCHEDULED", "ONLINE",
+    "FIXED", "SCHEDULED", "ONLINE", "MODEL",
 };
 #endif // USE_WING
 
@@ -1455,6 +1455,7 @@ const clivalue_t valueTable[] = {
     { PARAM_NAME_INDI_K_YAW,        VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 6553 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_k_yaw) },
     { "indi_watchdog",              VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_INDI_CONFIG, offsetof(indiConfig_t, watchdog) },
     { "indi_engage_stick",          VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_INDI_CONFIG, offsetof(indiConfig_t, engage_stick) },
+    { "indi_lead",                  VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 200 }, PG_INDI_CONFIG, offsetof(indiConfig_t, lead) },
 #endif
 
 // PG_TELEMETRY_CONFIG

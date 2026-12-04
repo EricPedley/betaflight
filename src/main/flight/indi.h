@@ -47,6 +47,9 @@ enum {
     INDI_G_FIXED = 0,       // G_est = indi_g_hover
     INDI_G_SCHEDULED = 1,   // lerp(hover, fast) on the TPA airspeed estimate
     INDI_G_ONLINE = 2,      // leaky correlation estimate seeded at hover G
+    INDI_G_MODEL = 3,       // roll/pitch G from the fitted control model at the
+                            // TPA speed estimate and the motors' thrust, plus the
+                            // model's rate damping (flight/indi_model.h); yaw as FIXED
 };
 
 // setting units (stored x10 / x100 so uint16 keeps precision)
@@ -67,6 +70,9 @@ typedef struct indiConfig_s {
     uint8_t watchdog;            // OFF: never hand back to PID automatically
     uint8_t engage_stick;        // %; after arming INDI waits for the first roll or
                                  // pitch stick deflection >= this (0 = engage at arming)
+    uint8_t lead;                // %: roll/pitch output u + lead * tau * du/dt (servo
+                                 // lead; 0 = off).  The servo lag otherwise leaves the
+                                 // loop no phase lead where a PID has its D-term
 } indiConfig_t;
 
 PG_DECLARE(indiConfig_t, indiConfig);
