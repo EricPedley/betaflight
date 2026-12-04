@@ -34,12 +34,13 @@
 
 #include "pg/pg_ids.h"
 
-PG_REGISTER_WITH_RESET_TEMPLATE(indiConfig_t, indiConfig, PG_INDI_CONFIG, 1);   // 1: lead
+PG_REGISTER_WITH_RESET_TEMPLATE(indiConfig_t, indiConfig, PG_INDI_CONFIG, 2);   // 2: lead, g_scale
 
 PG_RESET_TEMPLATE(indiConfig_t, indiConfig,
     .watchdog = 1,
     .engage_stick = 30,
     .lead = 0,
+    .g_scale = 100,
 );
 
 // fallback bound only; the real limit is pidProfile->pidSumLimit (the same
@@ -68,8 +69,8 @@ typedef struct indiAxisState_s {
     // INDI_G_MODEL
     biquadFilter_t gyroFilter;    // H on the gyro: the rate the increment has seen
     float qF;                     // H(gyro), deg/s
-    biquadFilter_t leadFilter;    // H on the command derivative (servo lead)
-    float uRaw;                   // last law output before the lead
+    float leadLp;                 // PT1_tau of the law output (servo lead)
+    float leadA;
 
     // online G estimator: leaky correlation of synchronously-filtered
     // accel and actuator-state increments
@@ -178,7 +179,6 @@ static void indiInitAxis(int axis, const pidProfile_t *pidProfile, float u0)
     biquadFilterInitLPF(&st->accelFilter, fAlpha, looptimeUs);
     biquadFilterInitLPF(&st->cmdFilter, fAlpha, looptimeUs);
     biquadFilterInitLPF(&st->gyroFilter, fAlpha, looptimeUs);
-    biquadFilterInitLPF(&st->leadFilter, fAlpha, looptimeUs);
 
     // roll/pitch act through the elevon servos; yaw through the motor
     // differential (DIFF_THRUST), whose spool lag is its own setting
@@ -193,7 +193,8 @@ static void indiInitAxis(int axis, const pidProfile_t *pidProfile, float u0)
     // output does not kick the servos
     st->actX = u0;
     st->uLast = u0;
-    st->uRaw = u0;
+    st->leadLp = u0;
+    st->leadA = st->actA;           // the servo's own lag (indi_tau_ms)
     st->qF = 0.0f;
     for (int i = 0; i < INDI_DELAY_MAX; i++) {
         st->delayBuf[i] = u0;
@@ -256,7 +257,7 @@ static float indiModelG(const pidProfile_t *pidProfile, int axis)
     }
     const float U = pidRuntime.tpaSpeed.speed;
     const float g = INDI_MODEL_C_DT * indiModelThrust(U) + INDI_MODEL_C_DVC * U * U;
-    return (axis == FD_ROLL ? INDI_MODEL_E_ROLL : INDI_MODEL_E_PITCH) * g;
+    return (axis == FD_ROLL ? INDI_MODEL_E_ROLL : INDI_MODEL_E_PITCH) * g * indiConfig()->g_scale * 0.01f;
 }
 
 static float indiGEstimate(const pidProfile_t *pidProfile, int axis, indiAxisState_t *st)
@@ -352,15 +353,15 @@ float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
                                   INDI_PIDSUM_LIMIT_MIN);
     const float uLaw = constrainf(st->actX + (nuR - st->alpha - aero) / MAX(gEst, 1e-3f), -pidsumLimit, pidsumLimit);
 
-    // servo lead on roll/pitch: u + lead * tau * H(du/dt); the actuator estimate
-    // below sees what is actually sent
+    // servo lead on roll/pitch: u + lead * (u - PT1_tau(u)) -- a lead-lag with
+    // its corner at the servo's: ~lead * tau * du/dt below 1/tau, its gain capped
+    // at 1 + lead above (a raw derivative at the PID rate spikes on transients).
+    // The actuator estimate below sees what is actually sent
     float u = uLaw;
     if (axis != FD_YAW && indiConfig()->lead > 0) {
-        const float du = biquadFilterApply(&st->leadFilter, (uLaw - st->uRaw) * pidRuntime.pidFrequency);
-        const float tau = (float)pidProfile->indi_tau_ms * 0.001f;
-        u = constrainf(uLaw + indiConfig()->lead * 0.01f * tau * du, -pidsumLimit, pidsumLimit);
+        u = constrainf(uLaw + indiConfig()->lead * 0.01f * (uLaw - st->leadLp), -pidsumLimit, pidsumLimit);
     }
-    st->uRaw = uLaw;
+    st->leadLp += st->leadA * (uLaw - st->leadLp);
 
     // the actuator estimate sees the SAME filter H applied to the command,
     // then the configured transport delay and servo lag -- matching the

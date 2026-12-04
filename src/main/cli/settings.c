@@ -1456,6 +1456,7 @@ const clivalue_t valueTable[] = {
     { "indi_watchdog",              VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_INDI_CONFIG, offsetof(indiConfig_t, watchdog) },
     { "indi_engage_stick",          VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_INDI_CONFIG, offsetof(indiConfig_t, engage_stick) },
     { "indi_lead",                  VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 200 }, PG_INDI_CONFIG, offsetof(indiConfig_t, lead) },
+    { "indi_g_scale",               VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 10, 250 }, PG_INDI_CONFIG, offsetof(indiConfig_t, g_scale) },
 #endif
 
 // PG_TELEMETRY_CONFIG

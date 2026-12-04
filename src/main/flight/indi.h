@@ -70,9 +70,13 @@ typedef struct indiConfig_s {
     uint8_t watchdog;            // OFF: never hand back to PID automatically
     uint8_t engage_stick;        // %; after arming INDI waits for the first roll or
                                  // pitch stick deflection >= this (0 = engage at arming)
-    uint8_t lead;                // %: roll/pitch output u + lead * tau * du/dt (servo
-                                 // lead; 0 = off).  The servo lag otherwise leaves the
-                                 // loop no phase lead where a PID has its D-term
+    uint8_t lead;                // %: roll/pitch output u + lead * (u - PT1_tau(u)), tau
+                                 // = indi_tau_ms (servo lead; 0 = off): ~ lead * tau * du/dt
+                                 // at low frequency, its gain bounded at 1 + lead above
+                                 // 1/tau.  The servo lag otherwise leaves the loop no
+                                 // phase lead where a PID has its D-term
+    uint8_t g_scale;             // %: INDI_G_MODEL's roll/pitch G times this (100 = the
+                                 // model's; below it each increment overdrives the servo)
 } indiConfig_t;
 
 PG_DECLARE(indiConfig_t, indiConfig);
