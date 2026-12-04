@@ -152,6 +152,7 @@
 #include "flight/gps_rescue.h"
 #include "flight/position.h"
 #include "flight/imu.h"
+#include "flight/indi.h"
 #include "flight/mixer.h"
 #include "flight/pid.h"
 
@@ -1113,6 +1114,8 @@ static void osdElementFlymode(osdElementParms_t *element)
         strcpy(element->buff, "ANGL");
     } else if (FLIGHT_MODE(HORIZON_MODE)) {
         strcpy(element->buff, "HOR ");
+    } else if (FLIGHT_MODE(INDI_MODE)) {
+        strcpy(element->buff, indiFaulted() ? "IFLT" : indiWaitingForTakeoff() ? "IGND" : "INDI");
     } else if (IS_RC_MODE_ACTIVE(BOXACROTRAINER)) {
         strcpy(element->buff, "ATRN");
 #ifdef USE_CHIRP

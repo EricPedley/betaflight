@@ -93,6 +93,7 @@ typedef enum {
     FAILSAFE_MODE   = (1 << 10),
     GPS_RESCUE_MODE = (1 << 11),
     TAILSITTER_ANGLE_MODE = (1 << 12), // ANGLE_MODE levelling the nose-up hover; set together with ANGLE_MODE
+    INDI_MODE       = (1 << 13), // INDI rate control owns roll/pitch (flight/indi.c)
 } flightModeFlags_e;
 
 extern uint16_t flightModeFlags;

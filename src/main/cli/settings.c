@@ -59,6 +59,7 @@
 #include "flight/failsafe.h"
 #include "flight/gps_rescue.h"
 #include "flight/imu.h"
+#include "flight/indi.h"
 #include "flight/mixer.h"
 #include "flight/pid.h"
 #include "flight/position.h"
@@ -605,6 +606,10 @@ const char* const lookupTableTpaSpeedType[] = {
 const char* const lookupTableYawType[] = {
     "RUDDER", "DIFF_THRUST",
 };
+
+const char* const lookupTableIndiGMode[] = {
+    "FIXED", "SCHEDULED", "ONLINE",
+};
 #endif // USE_WING
 
 #define LOOKUP_TABLE_ENTRY(name) { name, ARRAYLEN(name) }
@@ -739,6 +744,7 @@ const lookupTableEntry_t lookupTables[] = {
 #ifdef USE_WING
     LOOKUP_TABLE_ENTRY(lookupTableTpaSpeedType),
     LOOKUP_TABLE_ENTRY(lookupTableYawType),
+    LOOKUP_TABLE_ENTRY(lookupTableIndiGMode),
 #endif // USE_WING
 };
 
@@ -1431,6 +1437,24 @@ const clivalue_t valueTable[] = {
     { PARAM_NAME_SPA_YAW_MODE,       VAR_UINT8 | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_SPA_MODE }, PG_PID_PROFILE, offsetof(pidProfile_t, spa_mode[FD_YAW]) },
     { PARAM_NAME_YAW_TYPE,           VAR_UINT8 | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_YAW_TYPE }, PG_PID_PROFILE, offsetof(pidProfile_t, yaw_type) },
     { PARAM_NAME_ANGLE_PITCH_OFFSET, VAR_INT16 | PROFILE_VALUE, .config.minmaxUnsigned = { -ANGLE_PITCH_OFFSET_MAX, ANGLE_PITCH_OFFSET_MAX }, PG_PID_PROFILE, offsetof(pidProfile_t, angle_pitch_offset) },
+
+    // INDI rate control (experimental; flight/indi.c).  Engaged by the INDI mode switch.
+    { PARAM_NAME_INDI_ENABLED,      VAR_UINT8  | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 7 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_enabled) },
+    { PARAM_NAME_INDI_G_MODE,       VAR_UINT8  | PROFILE_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_INDI_G_MODE }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_g_mode) },
+    { PARAM_NAME_INDI_K,            VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 6553 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_k) },
+    { PARAM_NAME_INDI_F_ALPHA,      VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 50, 1000 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_f_alpha) },
+    { PARAM_NAME_INDI_G_HOVER_ROLL, VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, UINT16_MAX }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_g_hover[FD_ROLL]) },
+    { PARAM_NAME_INDI_G_HOVER_PITCH,VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, UINT16_MAX }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_g_hover[FD_PITCH]) },
+    { PARAM_NAME_INDI_G_HOVER_YAW,  VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, UINT16_MAX }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_g_hover[FD_YAW]) },
+    { PARAM_NAME_INDI_G_FAST_ROLL,  VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, UINT16_MAX }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_g_fast[FD_ROLL]) },
+    { PARAM_NAME_INDI_G_FAST_PITCH, VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, UINT16_MAX }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_g_fast[FD_PITCH]) },
+    { PARAM_NAME_INDI_G_FAST_YAW,   VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, UINT16_MAX }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_g_fast[FD_YAW]) },
+    { PARAM_NAME_INDI_TAU_MS,       VAR_UINT8  | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_tau_ms) },
+    { PARAM_NAME_INDI_DELAY_MS,     VAR_UINT8  | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_delay_ms) },
+    { PARAM_NAME_INDI_TAU_YAW_MS,   VAR_UINT8  | PROFILE_VALUE, .config.minmaxUnsigned = { 1, 250 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_tau_yaw_ms) },
+    { PARAM_NAME_INDI_K_YAW,        VAR_UINT16 | PROFILE_VALUE, .config.minmaxUnsigned = { 0, 6553 }, PG_PID_PROFILE, offsetof(pidProfile_t, indi_k_yaw) },
+    { "indi_watchdog",              VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_INDI_CONFIG, offsetof(indiConfig_t, watchdog) },
+    { "indi_engage_stick",          VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_INDI_CONFIG, offsetof(indiConfig_t, engage_stick) },
 #endif
 
 // PG_TELEMETRY_CONFIG

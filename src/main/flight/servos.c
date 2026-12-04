@@ -410,7 +410,11 @@ void servoMixer(void)
     int16_t input[INPUT_SOURCE_COUNT]; // Range [-500:+500]
     static int16_t currentOutput[MAX_SERVO_RULES];
 
-    if (FLIGHT_MODE(PASSTHRU_MODE)) {
+    // Disarmed fixed wing: the PID loop still runs (pid_at_min_throttle), so the
+    // surfaces would chase gyro noise and any handling of the airframe on the
+    // bench.  Show the sticks only instead: centred sticks = centred surfaces,
+    // and the throws can still be checked.  Arming hands over to the PID mix.
+    if (FLIGHT_MODE(PASSTHRU_MODE) || (!ARMING_FLAG(ARMED) && isFixedWing())) {
         // Direct passthru from RX
         input[INPUT_STABILIZED_ROLL] = rcCommand[ROLL];
         input[INPUT_STABILIZED_PITCH] = rcCommand[PITCH];

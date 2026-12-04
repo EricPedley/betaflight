@@ -1031,6 +1031,16 @@ void processRxModes(timeUs_t currentTimeUs)
     } else {
         DISABLE_FLIGHT_MODE(TAILSITTER_ANGLE_MODE);
     }
+#ifdef USE_WING
+    // INDI replaces the roll/pitch rate PID while the switch is on (and the
+    // profile's indi_enabled has the axis); it is an inner loop, so it runs
+    // under ACRO and the ANGLE modes alike
+    if (IS_RC_MODE_ACTIVE(BOXINDI)) {
+        ENABLE_FLIGHT_MODE(INDI_MODE);
+    } else {
+        DISABLE_FLIGHT_MODE(INDI_MODE);
+    }
+#endif
 
 #ifdef USE_ALTITUDE_HOLD
     // only if armed; can coexist with position hold

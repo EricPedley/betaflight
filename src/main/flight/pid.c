@@ -48,6 +48,7 @@
 #include "flight/autopilot.h"
 #include "flight/gps_rescue.h"
 #include "flight/imu.h"
+#include "flight/indi.h"
 #include "flight/mixer.h"
 #include "flight/rpm_filter.h"
 
@@ -124,7 +125,7 @@ PG_RESET_TEMPLATE(pidConfig_t, pidConfig,
 #define IS_AXIS_IN_ANGLE_MODE(i) false
 #endif // USE_ACC
 
-PG_REGISTER_ARRAY_WITH_RESET_FN(pidProfile_t, PID_PROFILE_COUNT, pidProfiles, PG_PID_PROFILE, 12);
+PG_REGISTER_ARRAY_WITH_RESET_FN(pidProfile_t, PID_PROFILE_COUNT, pidProfiles, PG_PID_PROFILE, 13);  // 13: indi_* fields
 
 void resetPidProfile(pidProfile_t *pidProfile)
 {
@@ -267,6 +268,17 @@ void resetPidProfile(pidProfile_t *pidProfile)
         .chirp_frequency_start_deci_hz = 2,
         .chirp_frequency_end_deci_hz = 6000,
         .chirp_time_seconds = 20,
+        .indi_enabled = 0,
+        .indi_g_mode = 0,
+        .indi_k = 300,          // 30 1/s
+        .indi_f_alpha = 250,    // 25 Hz
+        // pod_abs wing_tune.json fits, (deg/s^2)/pidsum x100, hover->fast
+        .indi_g_hover = { 713, 1375, 0 },   // roll, pitch, yaw(unused)
+        .indi_g_fast =  { 2196, 3100, 0 },
+        .indi_tau_ms = 20,
+        .indi_delay_ms = 0,
+        .indi_tau_yaw_ms = 50,  // pod_abs: eRPM vs motor command, 50-55 ms
+        .indi_k_yaw = 100,      // 10 1/s: zeta ~0.7 through a 50 ms motor lag
     );
 }
 
@@ -1592,6 +1604,38 @@ void FAST_CODE pidController(const pidProfile_t *pidProfile, timeUs_t currentTim
         {
             pidData[axis].Sum = pidSum;
         }
+
+#ifdef USE_WING
+        // INDI rate control (experimental): when enabled for this axis the
+        // PID sum is replaced by the incremental dynamic-inversion command.
+        // The I-term is zeroed so it cannot wind up while INDI owns the axis.
+        static float preIndiIterm[XYZ_AXIS_COUNT];
+        static bool indiOwned[XYZ_AXIS_COUNT];
+        if (indiAxisEnabled(axis, pidProfile)) {
+            if (!indiOwned[axis]) {
+                preIndiIterm[axis] = pidData[axis].I;   // the PID's trim, for a watchdog hand-back
+                indiOwned[axis] = true;
+            }
+            pidData[axis].Sum = indiRateUpdate(pidProfile, axis, gyroRate, currentPidSetpoint, pidSum);
+            pidData[axis].I = 0.0f;
+        } else {
+            indiOwned[axis] = false;
+            if (indiHandBack(axis)) {
+                // INDI -> PID.  Switched off: INDI held the trim in its actuator
+                // estimate and the I-term was zeroed, so hand that to the I-term
+                // (bumpless).  Watchdog trip: INDI's state is not trustworthy, so
+                // restore the I-term the PID had when INDI took over.
+                const float iTerm = indiFaulted() ? preIndiIterm[axis]
+                                  : indiLastOutput(axis) - (pidSum - pidData[axis].I);
+                pidData[axis].I = constrainf(iTerm, -pidRuntime.itermLimit, pidRuntime.itermLimit);
+                pidData[axis].Sum = pidData[axis].P + pidData[axis].I + pidData[axis].D
+                                  + pidData[axis].F + pidData[axis].S;
+            }
+            // drop stale estimator state so re-engaging INDI re-primes
+            // from the current PID output instead of kicking the servos
+            indiReset(axis);
+        }
+#endif // USE_WING
     }
 
 #ifdef USE_WING
