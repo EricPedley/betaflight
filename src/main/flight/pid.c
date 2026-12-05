@@ -1315,6 +1315,16 @@ void FAST_CODE pidController(const pidProfile_t *pidProfile, timeUs_t currentTim
     }
 #endif
 
+#ifdef USE_WING
+    // INDI under an angle mode flies the native attitude law (flight/indi.c)
+    // instead of the level loop's rate setpoints; with the PID it is untouched
+#if defined(USE_ACC)
+    indiAttitudeUpdate(pidProfile, levelMode == LEVEL_MODE_RP, tailsitterHoverActive());
+#else
+    indiAttitudeUpdate(pidProfile, false, false);
+#endif
+#endif
+
     // ----------PID controller----------
     for (int axis = FD_ROLL; axis <= FD_YAW; ++axis) {
 

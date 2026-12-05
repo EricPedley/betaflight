@@ -77,6 +77,21 @@ typedef struct indiConfig_s {
                                  // phase lead where a PID has its D-term
     uint8_t g_scale;             // %: INDI_G_MODEL's roll/pitch G times this (100 = the
                                  // model's; below it each increment overdrives the servo)
+    // native INDI attitude law under the angle modes (ANGLE, TAILSITTER ANGLE):
+    // nu = K_xi * zeta + K_om * (Omega_ref - gyro), zeta the rotation-vector error
+    // to the stick-commanded attitude; K blended hover -> fast on the TPA speed
+    uint8_t att;                 // OFF: the angle modes keep Betaflight's level loop
+    uint16_t att_k_hover;        // K_xi, 1/s^2
+    uint16_t att_kw_hover;       // K_om, 0.1 1/s
+    uint16_t att_k_fast;
+    uint16_t att_kw_fast;
+    uint8_t att_v_lo;            // 0.1 m/s: hover gains below, fast above att_v_hi
+    uint8_t att_v_hi;
+    uint16_t att_rate_max;       // deg/s: cap on the attitude loop's rate command
+                                 // (K_xi / K_om * zeta, vector norm), as a level loop's
+    uint8_t att_fwd_pitch_max;   // deg: forward (ANGLE) pitch command cap; 0 = angle_limit.
+                                 // In the sim, pitch steps past ~25 deg at 15 m/s depart
+                                 // for every controller (the wing's negative-alpha pitch)
 } indiConfig_t;
 
 PG_DECLARE(indiConfig_t, indiConfig);
@@ -109,5 +124,11 @@ float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
                      float gyroRate, float setpoint, float pidFallback);
 void indiReset(int axis);
 void indiResetAll(void);
+// once per PID loop, before the axes: the angular-acceleration command of the
+// native attitude law (deg/s^2, Betaflight body axes) if INDI is on under an
+// angle mode and indi_att is ON; indiRateUpdate then tracks it instead of the
+// rate setpoint.  hover: TAILSITTER ANGLE (the hover frame), else ANGLE
+void indiAttitudeUpdate(const pidProfile_t *pidProfile, bool levelling, bool hover);
+bool indiAttitudeActive(void);
 
 #endif
