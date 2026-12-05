@@ -1457,6 +1457,15 @@ const clivalue_t valueTable[] = {
     { "indi_engage_stick",          VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 100 }, PG_INDI_CONFIG, offsetof(indiConfig_t, engage_stick) },
     { "indi_lead",                  VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 200 }, PG_INDI_CONFIG, offsetof(indiConfig_t, lead) },
     { "indi_g_scale",               VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 10, 250 }, PG_INDI_CONFIG, offsetof(indiConfig_t, g_scale) },
+    { "indi_att",                   VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_INDI_CONFIG, offsetof(indiConfig_t, att) },
+    { "indi_att_k_hover",           VAR_UINT16 | MASTER_VALUE, .config.minmaxUnsigned = { 0, 2000 }, PG_INDI_CONFIG, offsetof(indiConfig_t, att_k_hover) },
+    { "indi_att_kw_hover",          VAR_UINT16 | MASTER_VALUE, .config.minmaxUnsigned = { 0, 2000 }, PG_INDI_CONFIG, offsetof(indiConfig_t, att_kw_hover) },
+    { "indi_att_k_fast",            VAR_UINT16 | MASTER_VALUE, .config.minmaxUnsigned = { 0, 2000 }, PG_INDI_CONFIG, offsetof(indiConfig_t, att_k_fast) },
+    { "indi_att_kw_fast",           VAR_UINT16 | MASTER_VALUE, .config.minmaxUnsigned = { 0, 2000 }, PG_INDI_CONFIG, offsetof(indiConfig_t, att_kw_fast) },
+    { "indi_att_v_lo",              VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 250 }, PG_INDI_CONFIG, offsetof(indiConfig_t, att_v_lo) },
+    { "indi_att_v_hi",              VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 250 }, PG_INDI_CONFIG, offsetof(indiConfig_t, att_v_hi) },
+    { "indi_att_rate_max",          VAR_UINT16 | MASTER_VALUE, .config.minmaxUnsigned = { 10, 2000 }, PG_INDI_CONFIG, offsetof(indiConfig_t, att_rate_max) },
+    { "indi_att_fwd_pitch_max",     VAR_UINT8  | MASTER_VALUE, .config.minmaxUnsigned = { 0, 80 }, PG_INDI_CONFIG, offsetof(indiConfig_t, att_fwd_pitch_max) },
 #endif
 
 // PG_TELEMETRY_CONFIG

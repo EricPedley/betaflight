@@ -25,6 +25,7 @@
 #include "fc/rc.h"
 #include "fc/runtime_config.h"
 
+#include "flight/imu.h"
 #include "flight/indi.h"
 #include "flight/indi_model.h"
 #include "flight/mixer.h"
@@ -34,14 +35,160 @@
 
 #include "pg/pg_ids.h"
 
-PG_REGISTER_WITH_RESET_TEMPLATE(indiConfig_t, indiConfig, PG_INDI_CONFIG, 2);   // 2: lead, g_scale
+PG_REGISTER_WITH_RESET_TEMPLATE(indiConfig_t, indiConfig, PG_INDI_CONFIG, 5);   // 2: lead, g_scale; 3: att; 4: rate cap; 5: fwd pitch cap
 
 PG_RESET_TEMPLATE(indiConfig_t, indiConfig,
     .watchdog = 1,
     .engage_stick = 30,
     .lead = 0,
     .g_scale = 100,
+    .att = 1,
+    .att_k_hover = 60,
+    .att_kw_hover = 120,
+    .att_k_fast = 150,
+    .att_kw_fast = 250,
+    .att_v_lo = 20,
+    .att_v_hi = 60,
+    .att_rate_max = 250,
+    .att_fwd_pitch_max = 0,
 );
+
+// --- native attitude law ------------------------------------------------------------
+// Frames: body B = (x nose, y left, z top), earth z up; rMat.m[i][j] = earth_i . body_j
+// (row 2: earth-up in body axes).  The hover frame F = (x_h = belly = -z, y_h = y,
+// z_h = nose = x), as pid.c's TAILSITTER ANGLE; forward, F = B.
+
+static float indiNu[XYZ_AXIS_COUNT];
+static bool indiNuActive;
+
+bool indiAttitudeActive(void)
+{
+    return indiNuActive;
+}
+
+static void mat3Mul(float out[3][3], const float a[3][3], const float b[3][3])
+{
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            out[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
+        }
+    }
+}
+
+// rotation vector (rad) of a rotation matrix
+static void mat3Log(float w[3], const float R[3][3])
+{
+    const float c = constrainf(0.5f * (R[0][0] + R[1][1] + R[2][2] - 1.0f), -1.0f, 1.0f);
+    const float a = acos_approx(c);
+    const float v[3] = { R[2][1] - R[1][2], R[0][2] - R[2][0], R[1][0] - R[0][1] };
+    const float s = sin_approx(a);
+    const float k = (a < 1e-3f || s < 1e-4f) ? 0.5f : a / (2.0f * s);
+    for (int i = 0; i < 3; i++) {
+        w[i] = k * v[i];
+    }
+}
+
+void indiAttitudeUpdate(const pidProfile_t *pidProfile, bool levelling, bool hover)
+{
+    indiNuActive = false;
+    if (!levelling || !indiConfig()->att || !FLIGHT_MODE(INDI_MODE)) {
+        return;
+    }
+    // the current attitude, body -> earth
+    float R[3][3];
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            R[i][j] = rMat.m[i][j];
+        }
+    }
+    // F's axes in body coordinates (columns), and R_F = R M
+    static const float MH[3][3] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f }, { -1.0f, 0.0f, 0.0f } };
+    static const float MI[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
+    const float (*M)[3] = hover ? MH : MI;
+    float RF[3][3];
+    mat3Mul(RF, R, M);
+    // F's heading; held while F's x axis is near vertical (beyond any commanded
+    // tilt), where its horizontal projection -- and the heading -- is undefined
+    static float psiHeld;
+    if (fabsf(RF[2][0]) < 0.95f) {
+        psiHeld = atan2_approx(RF[1][0], RF[0][0]);
+    }
+    const float psi = psiHeld;
+
+    // the stick targets, as Betaflight's level loop reads them (angle_limit * rate / max rate)
+    const float L = pidProfile->angle_limit;
+    float phi, theta;
+    float omRef[3] = { 0.0f, 0.0f, 0.0f };
+    theta = L * getSetpointRate(FD_PITCH) / getMaxRcRate(FD_PITCH);
+    if (hover) {
+        phi = -L * getSetpointRate(FD_YAW) / getMaxRcRate(FD_YAW);   // yaw stick: sideways tilt
+        omRef[FD_ROLL] = getSetpointRate(FD_ROLL);                    // roll stick: spin about the nose
+    } else {
+        phi = L * getSetpointRate(FD_ROLL) / getMaxRcRate(FD_ROLL);
+        omRef[FD_YAW] = getSetpointRate(FD_YAW);
+    }
+    if (!hover && indiConfig()->att_fwd_pitch_max > 0) {
+        const float pmax = MIN((float)indiConfig()->att_fwd_pitch_max, L);
+        theta = constrainf(theta, -pmax, pmax);
+    }
+    const float tilt = sqrtf(phi * phi + theta * theta);
+    if (tilt > L && tilt > 1e-3f) {
+        phi *= L / tilt;
+        theta *= L / tilt;
+    }
+    phi = DEGREES_TO_RADIANS(phi);
+    theta = DEGREES_TO_RADIANS(theta);
+
+    // R_Fc = Rz(psi) Ry(theta) Rx(phi); R_c = R_Fc M^T
+    const float cp = cos_approx(psi), sp = sin_approx(psi);
+    const float ct = cos_approx(theta), st = sin_approx(theta);
+    const float cf = cos_approx(phi), sf = sin_approx(phi);
+    const float Rz[3][3] = { { cp, -sp, 0.0f }, { sp, cp, 0.0f }, { 0.0f, 0.0f, 1.0f } };
+    const float Ry[3][3] = { { ct, 0.0f, st }, { 0.0f, 1.0f, 0.0f }, { -st, 0.0f, ct } };
+    const float Rx[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, cf, -sf }, { 0.0f, sf, cf } };
+    float A[3][3], RFc[3][3], Mt[3][3], Rc[3][3];
+    mat3Mul(A, Rz, Ry);
+    mat3Mul(RFc, A, Rx);
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            Mt[i][j] = M[j][i];
+        }
+    }
+    mat3Mul(Rc, RFc, Mt);
+
+    // zeta = log(R^T R_c), body axes
+    float Rt[3][3], E[3][3];
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            Rt[i][j] = R[j][i];
+        }
+    }
+    mat3Mul(E, Rt, Rc);
+    float zeta[3];
+    mat3Log(zeta, E);
+
+    // gains, hover -> fast on the TPA speed estimate
+    const float vLo = indiConfig()->att_v_lo * 0.1f, vHi = MAX(indiConfig()->att_v_hi * 0.1f, vLo + 0.1f);
+    const float x = constrainf((pidRuntime.tpaSpeed.speed - vLo) / (vHi - vLo), 0.0f, 1.0f);
+    const float kXi = indiConfig()->att_k_hover + (indiConfig()->att_k_fast - (float)indiConfig()->att_k_hover) * x;
+    const float kOm = 0.1f * (indiConfig()->att_kw_hover + (indiConfig()->att_kw_fast - (float)indiConfig()->att_kw_hover) * x);
+    // nu = K_om (min(K_xi / K_om * zeta, rate cap) + Omega_ref - gyro): the PD
+    // K_xi zeta + K_om (Omega_ref - gyro) until the attitude loop's rate command
+    // reaches the cap (a large step otherwise asks for thousands of deg/s^2)
+    float wCmd[3];
+    const float kp = kXi / MAX(kOm, 0.1f);
+    float n2 = 0.0f;
+    for (int axis = 0; axis < XYZ_AXIS_COUNT; axis++) {
+        wCmd[axis] = kp * RADIANS_TO_DEGREES(zeta[axis]);
+        n2 += wCmd[axis] * wCmd[axis];
+    }
+    const float rateMax = MAX((float)indiConfig()->att_rate_max, 1.0f);
+    const float scale = (n2 > rateMax * rateMax) ? rateMax / sqrtf(n2) : 1.0f;
+    for (int axis = 0; axis < XYZ_AXIS_COUNT; axis++) {
+        indiNu[axis] = kOm * (scale * wCmd[axis] + omRef[axis] - gyro.gyroADCf[axis]);
+    }
+    indiNuActive = true;
+}
 
 // fallback bound only; the real limit is pidProfile->pidSumLimit (the same
 // bound the mixer applies to pidData[axis].Sum)
@@ -333,7 +480,8 @@ float indiRateUpdate(const pidProfile_t *pidProfile, int axis,
 
     const float gEst = indiGEstimate(pidProfile, axis, st);
     const float kRate = (float)(axis == FD_YAW ? pidProfile->indi_k_yaw : pidProfile->indi_k) * 0.1f;
-    const float nuR = kRate * (setpoint - gyroRate);
+    // the rate law, or the attitude law's command under the angle modes
+    const float nuR = indiNuActive ? indiNu[axis] : kRate * (setpoint - gyroRate);
 
     // INDI_G_MODEL: the airframe's rate damping the filtered increment has not
     // seen yet, U * D (gyro - H(gyro)) -- the other axes' H(gyro) from their last
