@@ -874,6 +874,18 @@ float mixerGetRcThrottle(void)
     return rcThrottle;
 }
 
+// The motor output the mixer gives every motor for the throttle alone (no
+// PID mix): the collective of the current throttle. Used by modes that
+// replace the mixer's outputs (flight/tailsitter_mpc.c).
+float mixerCollectiveMotorOutput(void)
+{
+    float out = mixerThrottle;
+#ifdef USE_THRUST_LINEARIZATION
+    out = pidApplyThrustLinearization(out);
+#endif
+    return constrainf(motorOutputMin + motorOutputRange * out, motorRangeMin, motorRangeMax);
+}
+
 bool crashFlipSuccessful(void)
 {
     return crashflipSuccess;

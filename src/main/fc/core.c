@@ -70,6 +70,9 @@
 
 #include "flight/imu.h"
 #include "flight/mixer.h"
+#ifdef USE_TAILSITTER_MPC
+#include "flight/tailsitter_mpc.h"
+#endif
 #include "flight/pid.h"
 #include "flight/position.h"
 #include "flight/rpm_filter.h"
@@ -1301,6 +1304,10 @@ static FAST_CODE void subTaskMotorUpdate(timeUs_t currentTimeUs)
     }
 
     mixTable(currentTimeUs);
+#ifdef USE_TAILSITTER_MPC
+    // the hover MPC, when engaged, replaces the mixer's motor outputs (and the servos')
+    tailsitterMpcUpdate(currentTimeUs);
+#endif
 
 #ifdef USE_SERVOS
     // motor outputs are used as sources for servo mixing, so motors must be calculated using mixTable() before servos.

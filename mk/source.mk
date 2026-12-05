@@ -176,6 +176,9 @@ COMMON_SRC = \
             flight/rpm_filter.c \
             flight/servos.c \
             flight/servos_tricopter.c \
+            flight/tailsitter_mpc.c \
+            flight/tiny.c \
+            flight/tiny_data.c \
             io/serial_4way.c \
             io/serial_4way_avrootloader.c \
             io/serial_4way_stk500v2.c \
@@ -401,6 +404,8 @@ SIZE_OPTIMISED_SRC += \
 
 
 SPEED_OPTIMISED_SRC += \
+            flight/tiny.c \
+            flight/tailsitter_mpc.c \
             drivers/bus_spi.c \
             drivers/serial_uart.c \
             drivers/accgyro/accgyro_mpu.c \

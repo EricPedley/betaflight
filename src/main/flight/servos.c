@@ -46,6 +46,9 @@
 #include "flight/mixer.h"
 #include "flight/pid.h"
 #include "flight/servos.h"
+#ifdef USE_TAILSITTER_MPC
+#include "flight/tailsitter_mpc.h"
+#endif
 
 #include "io/gimbal.h"
 
@@ -314,7 +317,11 @@ STATIC_ASSERT(sizeof(servoWritten) * 8 >= MAX_SUPPORTED_SERVOS, servoWritten_is_
 
 static void writeServoWithTracking(uint8_t index, servoIndex_e servoname)
 {
+#ifdef USE_TAILSITTER_MPC
+    pwmWriteServo(index, tailsitterMpcServoUs(index, servo[servoname]));
+#else
     pwmWriteServo(index, servo[servoname]);
+#endif
     servoWritten |= (1 << servoname);
 }
 
