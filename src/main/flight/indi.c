@@ -58,6 +58,11 @@ PG_RESET_TEMPLATE(indiConfig_t, indiConfig,
 // (row 2: earth-up in body axes).  The hover frame F = (x_h = belly = -z, y_h = y,
 // z_h = nose = x), as pid.c's TAILSITTER ANGLE; forward, F = B.
 
+// forward-flight coordinated turn: speed floor (m/s) and rate cap (deg/s)
+#define INDI_COORD_V_MIN      6.0f
+#define INDI_COORD_RATE_MAX   120.0f
+#define INDI_GRAVITY          9.80665f
+
 static float indiNu[XYZ_AXIS_COUNT];
 static bool indiNuActive;
 
@@ -155,6 +160,34 @@ void indiAttitudeUpdate(const pidProfile_t *pidProfile, bool levelling, bool hov
         }
     }
     mat3Mul(Rc, RFc, Mt);
+
+    // forward flight: the coordinated turn's rate.  Holding the commanded
+    // attitude at zero rate otherwise fights the turn the banked lift makes,
+    // the path curves away from the nose and the sideslip grows until the
+    // wing departs (little weathercock stiffness to realign it).  The lift's
+    // horizontal part a = g (z_h / z.up) turns the path at a x nose / V;
+    // the body follows at R^T of that (the speed estimate, floored)
+    if (!hover) {
+        const float zUp = R[2][2];
+        if (zUp > 0.3f) {
+            const float V = MAX(pidRuntime.tpaSpeed.speed, INDI_COORD_V_MIN);
+            const float k = INDI_GRAVITY / (zUp * V);
+            // a / V in earth axes (horizontal: z - (z.up) up) and nose x a
+            const float a[3] = { k * R[0][2], k * R[1][2], 0.0f };
+            const float x[3] = { R[0][0], R[1][0], R[2][0] };
+            const float om[3] = { x[1] * a[2] - x[2] * a[1], x[2] * a[0] - x[0] * a[2], x[0] * a[1] - x[1] * a[0] };
+            float n = 0.0f;
+            float ob[3];
+            for (int i = 0; i < 3; i++) {
+                ob[i] = RADIANS_TO_DEGREES(R[0][i] * om[0] + R[1][i] * om[1] + R[2][i] * om[2]);
+                n += ob[i] * ob[i];
+            }
+            const float s = (n > INDI_COORD_RATE_MAX * INDI_COORD_RATE_MAX) ? INDI_COORD_RATE_MAX / sqrtf(n) : 1.0f;
+            for (int i = 0; i < 3; i++) {
+                omRef[i] += s * ob[i];
+            }
+        }
+    }
 
     // zeta = log(R^T R_c), body axes
     float Rt[3][3], E[3][3];
