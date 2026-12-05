@@ -38,7 +38,7 @@
 PG_REGISTER_WITH_RESET_TEMPLATE(indiConfig_t, indiConfig, PG_INDI_CONFIG, 5);   // 2: lead, g_scale; 3: att; 4: rate cap; 5: fwd pitch cap
 
 PG_RESET_TEMPLATE(indiConfig_t, indiConfig,
-    .watchdog = 1,
+    .watchdog = 0,
     .engage_stick = 30,
     .lead = 0,
     .g_scale = 100,
