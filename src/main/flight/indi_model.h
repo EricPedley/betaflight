@@ -4,21 +4,21 @@
  */
 #pragma once
 
-#define INDI_MODEL_E_ROLL   1807.47398f   // (deg/s^2 per PID-sum) per (N/deg)
-#define INDI_MODEL_E_PITCH  3174.93805f
-#define INDI_MODEL_C_DT     0.00453826964f   // N/deg per N of thrust (prop wash)
-#define INDI_MODEL_C_DVC    5.77526855e-05f   // N/deg per (m/s)^2 (free stream)
+#define INDI_MODEL_E_ROLL   1799.35454f   // (deg/s^2 per PID-sum) per (N/deg)
+#define INDI_MODEL_E_PITCH  3162.67824f
+#define INDI_MODEL_C_DT     0.00450674153f   // N/deg per N of thrust (prop wash)
+#define INDI_MODEL_C_DVC    5.79939599e-05f   // N/deg per (m/s)^2 (free stream)
 #define INDI_MODEL_RHO_D4   9.18414656e-06f   // rho D^4 thrustScale
 #define INDI_MODEL_CT0      0.23386257f
 #define INDI_MODEL_CT1      -0.254409248f
 #define INDI_MODEL_CT2      -0.207351785f
 #define INDI_MODEL_PROP_D   0.065f   // m
 #define INDI_MODEL_T_HOVER  0.381329593f   // N per motor, without rpm telemetry
-#define INDI_MODEL_G_YAW    16.4854019f   // deg/s^2 per PID-sum at hover
+#define INDI_MODEL_G_YAW    16.4854872f   // deg/s^2 per PID-sum at hover
 
 // rate damping, Betaflight axes: aero (deg/s^2) = U * D_BF @ (gyro - gyro_filtered)
 static const float indiModelDamping[3][3] = {
-    { -0.795770686f, 0.0167876274f, -0.29130084f },
-    { 0.017849824f, 0.054523315f, 0.0177421952f },
-    { 0.0235251452f, 0.00196575182f, -0.0251791223f }
+    { -0.796286584f, 0.0131480492f, -0.28181539f },
+    { 0.0173897629f, -1.21268491f, 0.0178301222f },
+    { 0.0227789985f, 0.0026990186f, -0.0233517356f }
 };
